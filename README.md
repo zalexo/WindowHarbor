@@ -73,8 +73,9 @@ What exactly is stored, and how to share logs safely:
 
 ## Try it
 
-There is no public download yet. You can build the app from source. You need macOS 14 or
-later and Swift 6.0 or later (Xcode or the Command Line Tools).
+The source is public. The first downloadable build is still in preparation.
+To build WindowHarbor yourself, you need macOS 14 or later and Swift 6.0 or later
+(Xcode or the Command Line Tools).
 
 ```sh
 ./scripts/test.sh

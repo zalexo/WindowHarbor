@@ -1,21 +1,19 @@
 # Test releases, versioning and future distribution
 
-Updated 3 December 2026. **Current decision: Apple Silicon development builds for
-the maintainer and a few testers.** Until the source is published, the maintainer
-builds [private test releases](#private-test-releases-from-the-maintainers-mac) on
-their own Mac. After publication, GitHub Actions prepares a manually requested
-**draft prerelease**; the maintainer then publishes test prereleases publicly, without
-tester authentication. This is the chosen delivery policy, not evidence of a release
-already published. Developer ID, notarization and Intel distribution are deferred.
-An explicit experimental Debug Beta can embed Sparkle for manual download/install;
-archive signing and real WindowHarbor A → B acceptance are separate steps. The [manual compatibility matrix](limits.md) remains unaccepted.
+Updated 17 December 2026. **The source is public.** The maintainer requests an
+Apple Silicon test build in GitHub Actions, reviews the draft and decides when to
+publish it as a prerelease. Anyone can download a published prerelease.
+
+The ordinary build has no updater. The experimental Debug Beta includes Sparkle
+for manual updates. Signing an update archive and testing a real WindowHarbor
+upgrade are separate steps. Developer ID, notarization and Intel releases remain
+deferred. The [manual compatibility matrix](limits.md) is still open.
 
 ## Publish the source to the public repository
 
-**Status: the publishing script is implemented and tested in temporary local
-repositories. Nothing has been published; the public repository and its settings are
-still a plan.** This section is for the maintainer and the AI agents working on their
-behalf. Contributors do not need it.
+The [first public snapshot](https://github.com/zalexo/WindowHarbor/commit/e13a99148c0576bc86eb84c447be50635740127a)
+went live on 17 December 2026. Its [macOS CI run](https://github.com/zalexo/WindowHarbor/actions/runs/50135885366)
+passed. This section describes how the maintainer publishes subsequent snapshots.
 
 WindowHarbor is developed in a private source repository. The public repository
 receives one commit per publication. That commit holds the files of the source `main`
@@ -65,8 +63,7 @@ everyday Git address does not appear in the public repository. The script accept
 only a GitHub noreply address. GitHub shows yours under **Settings → Emails**; see
 [setting your commit email address](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address).
 
-Planned settings for the public repository: squash merging only, Issues and
-Discussions enabled.
+The public repository allows squash merges only. Issues and Discussions are enabled.
 
 ### Publish
 
@@ -149,17 +146,18 @@ cannot check this itself.
 
 ## Private test releases from the maintainer's Mac
 
-**Status: implemented. The first private release, `v0.2.1` (build 6), was made with it on
-3 December 2026; installing it on a Mac has not been checked yet.**
-
-Until the source is published, the maintainer builds test releases on their own Mac and
-attaches them to a prerelease of the private source repository, the `origin` remote.
-Only people with access to that repository can download them. Nothing becomes public.
+Before the source went public, the maintainer built `v0.2.1` through `v0.2.4`
+(builds 6 through 9) on a Mac. These prereleases are available only to people
+with access to the private repository. The first one used the commands below.
 
 ```sh
 scripts/release-private.sh --dry-run 0.2.1
 scripts/release-private.sh 0.2.1
 ```
+
+Use the [public workflow](#prepare-a-test-release-on-github) for new test releases.
+The private script and the public workflow cannot see each other's build history.
+Before resuming private builds, coordinate the counters to avoid reusing a number.
 
 The script:
 
@@ -196,8 +194,8 @@ Each step prints the time it started; the tests and the build take a few minutes
    WindowHarbor entry, add the new app and turn it on. A stable signing certificate
    would keep the permission across builds; it is not used for now.
 
-The in-app update check cannot reach a private release: its files need a signed-in
-GitHub account. It stays for public releases.
+The experimental updater needs publicly accessible downloads. These private
+builds have no updater.
 
 ## Prepare a test release on GitHub
 
@@ -210,14 +208,14 @@ should be built from; the [release workflow](../.github/workflows/release.yml) i
 arrives in the public repository the same way.
 No custom credentials or Apple Developer membership are needed for this stage.
 
-1. In the public repository, open **Actions → Prepare test release → Run workflow**.
-2. Keep the branch set to **main**, leave **sparkle_beta** enabled and enter a beta
-   version, for example `0.2.0-beta.1`, without a `v` prefix. This builds the explicit
-   experimental Debug/ad-hoc Sparkle Beta. Disable **sparkle_beta** for the ordinary
-   build without Sparkle; that mode also accepts numeric versions such as `0.2.0`.
-   Other branches are skipped. Both modes create a test prerelease draft and pin the
-   exact selected main commit: the public commit, whose `Source-commit` trailer names
-   the source commit.
+1. Open [Actions → Prepare test release](https://github.com/zalexo/WindowHarbor/actions/workflows/release.yml)
+   and choose **Run workflow**.
+2. Select **main** and enter the version without a `v` prefix. For an ordinary
+   build such as `0.2.5`, **clear the Experimental Sparkle Beta checkbox**.
+   For the experimental Debug build, leave the box checked (the default) and
+   enter a beta version such as `0.3.0-beta.1`. Both modes prepare a draft
+   prerelease from the exact public commit selected at dispatch. Other branches
+   are skipped.
 3. GitHub checks version/build uniqueness, runs `scripts/test.sh`, and builds on
    native Apple Silicon `macos-15` with Xcode 16.4. An architecture other than
    `arm64` fails the job. There is no Intel release job.
@@ -261,21 +259,17 @@ Choose the user version intentionally: patch for fixes, minor for the next featu
 set, and 1.0 only when a stable release is intended and accepted. CI does not infer
 product changes from commit messages or release on every main push.
 
-The dedicated release workflow allocates `github.run_number + 1`, reserving `1` for
-local builds. Release builds are limited to `2…9999` to respect Apple's documented
-single-component format. Failed runs leave harmless gaps. A rerun keeps its number
-and may retry before a draft exists; it cannot replace a created draft/release/tag.
-Before draft creation, all manifests, including drafts, are checked: the number must
-be greater than every previous release build. Release jobs are serialized.
-Keep the manifests and workflow identity. If the workflow/counter is replaced, first
-implement a deliberate offset above the previous maximum. Late reruns of older builds
-are rejected once a newer draft exists. Do not delete manifests to bypass this guard.
-The public repository counts workflow runs from its own start. On 14 November 2026
-the source repository had no tags, no releases or drafts, and no run of the release
-workflow. [Private test releases](#private-test-releases-from-the-maintainers-mac) now
-use build numbers from 6 upwards in the private repository. Before the first public
-release, give the workflow an offset above the last private build, so that a Mac with a
-private build installed sees the public one as newer.
+The public workflow sets the build to `GITHUB_RUN_NUMBER + 9`. Build 1 is
+reserved for local builds, early tests used 2 through 5, and private releases
+used 6 through 9. GitHub [starts each workflow counter at 1](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables),
+so the first public run gets build 10. The separate macOS CI counter has no effect.
+
+Release jobs run one at a time. Failed runs can leave gaps. Rerunning a job keeps
+its number. A retry can succeed only if the tag and version are still free and
+the build exceeds every previous release and draft in the public repository.
+Keep the manifests and the workflow counter. If the counter changes, adjust the
+offset before the next run so the build exceeds the previous maximum. The upper
+limit is 9999 for the single-component build format.
 
 SHA identifies source; the ZIP checksum identifies bytes. A fresh build of the same
 commit need not be byte-identical. The chosen permanent Bundle ID is

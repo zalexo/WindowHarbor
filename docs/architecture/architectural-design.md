@@ -860,26 +860,24 @@ checks and ad-hoc app packaging on `macos-15` for main pushes, pull requests and
 dispatch. Runner OS/architecture, Xcode and Swift versions are logged; the hosted image's
 default toolchain is not version-pinned. Official checkout/upload actions are pinned to
 full commit SHAs, with read-only contents permission and no persisted checkout credentials.
-No custom secrets, AX permission or real app launch is needed. Successful ZIPs are retained
-for seven days as development artifacts, not signed/notarized public releases. First
-remote execution remains pending until the workflow is pushed; local checks do not prove
-hosted-runner or macOS 14+/Intel/real-window compatibility. Branch protection is separate.
+CI runs the Beta with `--diagnose` only. It needs no custom secrets or AX permission.
+Development ZIPs are retained for seven days. The [first public CI run](https://github.com/zalexo/WindowHarbor/actions/runs/50135885366)
+passed on 17 December 2026. Compatibility with real windows remains unverified.
 
-
-Source reaches the public repository only through `scripts/publish.sh`: one commit per
-publication with the files of `main`, minus the paths listed in `.publish-exclude`,
-under a separate noreply identity and without a tag. The script and its checks are
-tested in temporary local repositories; nothing has been published yet. Process and
-limits are in [the release guide](../releases.md#publish-the-source-to-the-public-repository).
+The maintainer published the [first snapshot](https://github.com/zalexo/WindowHarbor/commit/e13a99148c0576bc86eb84c447be50635740127a)
+with `scripts/publish.sh`. Each publication creates a single commit from `main`,
+omits the paths in `.publish-exclude`, uses a separate noreply identity and creates
+no tag. See [the release guide](../releases.md#publish-the-source-to-the-public-repository).
 
 The separate [test release workflow](../../.github/workflows/release.yml) accepts a
 manual version only on main, builds only in a public repository (its first step reads
 the visibility from the GitHub API and stops the run anywhere else) and checks out the
 exact dispatch SHA. It pins Xcode 16.4
 on native arm64 macos-15, runs the canonical checks and release-tool regressions, then
-builds an ad-hoc candidate. The Python standard-library preparation tool validates
-X.Y.Z / X.Y.Z-beta.N, uses build identity from workflow run_number + 1 (2…9999),
-and checks existing tags and manifests of all releases/drafts for reuse or stale builds.
+builds an ad-hoc candidate. The workflow adds 9 to `GITHUB_RUN_NUMBER` so the
+first public run gets build 10, following private build 9. The Python preparation
+tool validates `X.Y.Z` or `X.Y.Z-beta.N` and a build in 2…9999. It checks tags
+and release manifests, including drafts, for reuse or stale builds.
 Builds are serialized. A new workflow counter requires an explicit migration above the
 previous maximum; manifests must be retained. Bundle identity, ZIP integrity, actual
 arm64 architecture, Mach-O macOS 14 target and ad-hoc signature are verified without
@@ -888,8 +886,8 @@ Verified files are retained for seven days and transferred to a separate job tha
 rechecks history/integrity before creating a draft prerelease with the exact source SHA.
 Only that job has contents: write; no custom or Developer ID secrets are used. The
 workflow never publishes automatically. Drafts require repository write access to view;
-publishing in a public repository makes the assets public. Intel, notarization and
-Sparkle are deferred. Local checks do not establish a successful hosted release run.
+publishing in a public repository makes the assets public. Intel and notarization remain
+deferred. Only the experimental Beta includes Sparkle.
 
 The maintainer's Sparkle implementation and acceptance plan
 tracks the opt-in experimental Beta separately from the ordinary non-Sparkle release.

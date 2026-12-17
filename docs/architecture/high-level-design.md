@@ -284,8 +284,8 @@ windows or prove a full Space inventory.
 The current distribution scope is a source prototype plus manually requested Apple
 Silicon development candidates for the maintainer and testers. Development happens in
 a private source repository; a script publishes the files of `main` to the public
-repository as one commit per publication (implemented and tested locally, not yet
-used). A separate GitHub workflow, which runs only in the public repository, runs
+repository as one commit per publication. The [first public snapshot](https://github.com/zalexo/WindowHarbor/commit/e13a99148c0576bc86eb84c447be50635740127a)
+went live on 17 December 2026. A separate GitHub workflow in the public repository runs
 tests/builds on native arm64, stamps a chosen version, increasing numeric
 build and exact commit, verifies the archive and prepares a draft prerelease. It never
 publishes automatically or launches the app. Intel releases are deferred because no

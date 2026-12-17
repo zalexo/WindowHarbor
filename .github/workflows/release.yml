@@ -60,7 +60,8 @@ jobs:
         id: identity
         run: |
           set -euo pipefail
-          build=$((GITHUB_RUN_NUMBER + 1))
+          # Private releases used builds through 9. Public workflow runs start at 1.
+          build=$((GITHUB_RUN_NUMBER + 9))
           python3 scripts/prepare-release.py check \
             --version "$RELEASE_VERSION" --build "$build" --commit "$SOURCE_COMMIT" \
             --repository "$GITHUB_REPOSITORY"
@@ -104,11 +105,12 @@ jobs:
           ARCHIVE: ${{ steps.identity.outputs.archive }}
         run: |
           set -euo pipefail
-          mode=()
-          if [[ "$SPARKLE_BETA" == true ]]; then mode+=(--sparkle-beta); fi
-          python3 scripts/prepare-release.py package \
-            --version "$RELEASE_VERSION" --build "$BUILD_NUMBER" --commit "$SOURCE_COMMIT" \
-            --artifact "dist/$ARCHIVE" --output-dir dist "${mode[@]}"
+          args=(
+            --version "$RELEASE_VERSION" --build "$BUILD_NUMBER" --commit "$SOURCE_COMMIT"
+            --artifact "dist/$ARCHIVE" --output-dir dist
+          )
+          if [[ "$SPARKLE_BETA" == true ]]; then args+=(--sparkle-beta); fi
+          python3 scripts/prepare-release.py package "${args[@]}"
 
       - name: Transfer verified candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
