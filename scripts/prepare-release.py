@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate, stamp and describe an ad-hoc release candidate; never publish it."""
+"""Allocate build numbers, validate, stamp and describe release candidates."""
 
 import argparse
 import base64
@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -19,6 +20,12 @@ from pathlib import Path, PurePosixPath
 
 VERSION_RE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-beta\.([1-9][0-9]*))?")
 MANIFEST_NAME = "release-manifest.json"
+# Both release paths use this exact workflow's counter. Migrate explicitly if it changes.
+PUBLIC_REPOSITORY = "zalexo/WindowHarbor"
+RELEASE_WORKFLOW_ID = 458363453
+BUILD_OFFSET = 9  # Last private build before the first public workflow run.
+PUBLIC_ACTIONS = "repos/" + PUBLIC_REPOSITORY + "/actions"
+RELEASE_WORKFLOW = PUBLIC_ACTIONS + "/workflows/release.yml"
 APP_BUNDLE_IDENTIFIER = "info.mind-tech.mac.windowharbor"
 SPARKLE_FRAMEWORK_LINKS = {
     name: "Versions/Current/" + name for name in
@@ -93,33 +100,94 @@ def remote_manifests(prefix, releases):
     return manifests
 
 
-def check_remote(args):
-    prefix = repository_prefix(args.repository)
-    refs = json.loads(run(["gh", "api", prefix + "/git/matching-refs/tags/v" + args.version]))
-    if any(ref["ref"] == "refs/tags/v" + args.version for ref in refs):
-        raise ValueError("This Git tag already exists; do not move or reuse release tags")
+def check_repository(repository, version, build, *, check_tag=True):
+    prefix = repository_prefix(repository)
+    if check_tag:
+        refs = json.loads(run(["gh", "api", prefix + "/git/matching-refs/tags/v" + version]))
+        if any(ref["ref"] == "refs/tags/v" + version for ref in refs):
+            raise ValueError("This Git tag already exists; do not move or reuse release tags")
     releases = remote_releases(prefix)
     # Check version before inspecting assets: a failed prior upload still reserves it.
-    check_history(args.version, args.build, releases, [])
+    check_history(version, build, releases, [])
     manifests = remote_manifests(prefix, releases)
-    check_history(args.version, args.build, releases, manifests)
+    check_history(version, build, releases, manifests)
+
+
+def check_remote(args):
+    check_repository(args.repository, args.version, args.build)
+    if getattr(args, "private_release", False):
+        check_repository(PUBLIC_REPOSITORY, args.version, args.build, check_tag=False)
     print("Release version, tag and build are available")
 
 
-def next_build(builds, floor):
-    """The next build number: above every existing release build and never below `floor`."""
-    if not 2 <= floor <= 9999:
-        raise ValueError("The lowest build must be from 2 through 9999")
-    build = max([int(build) for build in builds] + [floor - 1]) + 1
-    if build > 9999:
-        raise ValueError("No build number is left below 10000")
+def build_for_run(number):
+    if type(number) is not int or number < 1 or number + BUILD_OFFSET > 9999:
+        raise ValueError("Invalid or exhausted release workflow counter (maximum build 9999)")
+    return number + BUILD_OFFSET
+
+
+def run_number(record):
+    if (record["workflow_id"] != RELEASE_WORKFLOW_ID or
+            record["repository"]["full_name"] != PUBLIC_REPOSITORY or
+            record["path"] != ".github/workflows/release.yml"):
+        raise ValueError("Release workflow changed. Check the build counter before continuing")
+    number = record["run_number"]
+    build_for_run(number)
+    return number
+
+
+def latest_run():
+    runs = json.loads(run(["gh", "api", RELEASE_WORKFLOW + "/runs?per_page=1"]))["workflow_runs"]
+    if not runs:
+        raise ValueError("Missing release workflow history. Cannot infer the next build")
+    return run_number(runs[0])
+
+
+def workflow_build(run_id, reservation=False):
+    """Use only the assigned run ID. Another dispatch may already be the latest."""
+    if type(run_id) is not int or run_id <= 0:
+        raise ValueError("Invalid workflow run ID")
+    command = ["gh", "api", PUBLIC_ACTIONS + "/runs/" + str(run_id)]
+    # A newly dispatched run can take a moment to become visible. Never retry the POST.
+    for delay in (0, 1, 2, 4):
+        if delay:
+            time.sleep(delay)
+        try:
+            record = json.loads(run(command))
+            break
+        except subprocess.CalledProcessError as error:
+            if "404" not in (error.stderr or "") or delay == 4:
+                raise
+    title = "Reserve build number" if reservation else "Prepare test release"
+    if (record["id"] != run_id or record["event"] != "workflow_dispatch" or
+            record["head_branch"] != "main" or record["display_title"] != title):
+        raise ValueError("Unexpected release workflow run or reservation")
+    number = run_number(record)
+    if record["run_attempt"] > 1 and number < latest_run():
+        raise ValueError("A later build was requested. Start a new run instead of retrying this one")
+    return build_for_run(number)
+
+
+def private_build(args):
+    preview = build_for_run(latest_run() + 1)
+    validate_identity(args.version, preview, args.commit)
+    check_repository(args.repository, args.version, preview)
+    check_repository(PUBLIC_REPOSITORY, args.version, preview, check_tag=False)
+    if not args.reserve:
+        return preview
+
+    # Only constants cross the public boundary. GitHub assigns a unique run number
+    # even when two Macs dispatch at the same time. A failed response can leave a gap.
+    response = json.loads(run([
+        "gh", "api", "-X", "POST", RELEASE_WORKFLOW + "/dispatches",
+        "-H", "X-GitHub-Api-Version: 2026-03-10", "-f", "ref=main",
+        "-f", "inputs[version]=reserve", "-F", "inputs[sparkle_beta]=false",
+        "-F", "inputs[reserve_only]=true",
+    ]))
+    build = workflow_build(response["workflow_run_id"], reservation=True)
+    if build < preview:
+        raise ValueError("Release workflow counter moved backwards")
     return build
-
-
-def print_next_build(args):
-    prefix = repository_prefix(args.repository)
-    manifests = remote_manifests(prefix, remote_releases(prefix))
-    print(next_build([manifest["build"] for manifest in manifests], args.floor))
 
 
 def stamp(args, base_version):
@@ -310,10 +378,14 @@ def package(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
-    allocate = subparsers.add_parser("next-build", help="Print the next free build number of a repository")
-    allocate.add_argument("--repository", required=True)
-    allocate.add_argument("--floor", type=int, default=2,
-                          help="Lowest build to hand out, for numbers already used outside releases")
+    public = subparsers.add_parser("workflow-build", help="Read a public release run's assigned build")
+    public.add_argument("--repository", required=True, choices=[PUBLIC_REPOSITORY])
+    public.add_argument("--run-id", required=True, type=int)
+    private = subparsers.add_parser("private-build", help="Preview a private build or reserve its number")
+    private.add_argument("--repository", required=True)
+    private.add_argument("--version", required=True)
+    private.add_argument("--commit", required=True)
+    private.add_argument("--reserve", action="store_true", help="Dispatch a public number reservation")
     for command in ("check", "stamp", "package"):
         sub = subparsers.add_parser(command)
         sub.add_argument("--version", required=True)
@@ -321,6 +393,8 @@ def main():
         sub.add_argument("--commit", required=True)
         if command == "check":
             sub.add_argument("--repository", required=True)
+            sub.add_argument("--private-release", action="store_true",
+                             help="Also recheck public manifests before a private upload")
         elif command == "stamp":
             sub.add_argument("--template", required=True, type=Path)
             sub.add_argument("--output", required=True, type=Path)
@@ -333,8 +407,11 @@ def main():
                              help="Describe a release built on the maintainer's Mac for a private repository")
     args = parser.parse_args()
     try:
-        if args.command == "next-build":
-            print_next_build(args)
+        if args.command == "workflow-build":
+            print(workflow_build(args.run_id))
+            return 0
+        if args.command == "private-build":
+            print(private_build(args))
             return 0
         base_version = validate_identity(args.version, args.build, args.commit)
         if args.command == "check":

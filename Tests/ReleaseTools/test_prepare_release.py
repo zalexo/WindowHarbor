@@ -250,28 +250,108 @@ class RemoteHistoryTests(unittest.TestCase):
 
 
 class PrivateReleaseTests(unittest.TestCase):
-    def test_next_build_is_above_every_release_and_the_floor(self):
-        self.assertEqual(release.next_build([], 6), 6)
-        self.assertEqual(release.next_build([3, 5], 6), 6)
-        self.assertEqual(release.next_build([8, "12"], 6), 13)
-        self.assertEqual(release.next_build([], 2), 2)
+    def args(self, reserve=False):
+        return SimpleNamespace(repository="owner/private", version="0.2.6-beta.1",
+                               commit=COMMIT, reserve=reserve)
 
-    def test_next_build_rejects_a_bad_floor_or_an_exhausted_range(self):
-        for floor in (1, 0, 10000):
-            with self.subTest(floor=floor), self.assertRaises(ValueError):
-                release.next_build([], floor)
-        with self.assertRaises(ValueError):
-            release.next_build([9999], 2)
+    def record(self, number, private=False, **overrides):
+        record = dict(id=1000 + number, workflow_id=release.RELEASE_WORKFLOW_ID,
+                      repository={"full_name": release.PUBLIC_REPOSITORY},
+                      path=".github/workflows/release.yml", event="workflow_dispatch",
+                      head_branch="main", run_number=number, run_attempt=1,
+                      display_title="Reserve build number" if private else "Prepare test release")
+        return dict(record, **overrides)
 
-    def test_next_build_reads_every_manifest_of_the_repository(self):
-        pages = [[{"tag_name": "v0.2.0", "assets": [{"id": 7, "name": "release-manifest.json"}]}],
-                 [{"tag_name": "notes-only", "assets": []}]]
-        manifest = {"version": "0.2.0", "build": 6, "commit": COMMIT}
-        args = SimpleNamespace(repository="owner/repo", floor=6)
-        with patch.object(release, "run", side_effect=[json.dumps(pages), json.dumps(manifest)]), \
-                patch("builtins.print") as printed:
-            release.print_next_build(args)
-        printed.assert_called_once_with(7)
+    def latest(self, number):
+        return json.dumps({"workflow_runs": [self.record(number)]})
+
+    def test_one_counter_across_alternating_public_and_private_builds(self):
+        records = [self.record(i, private=i in (2, 3, 4, 6)) for i in range(1, 8)]
+        with patch.object(release, "run", side_effect=[json.dumps(r) for r in records]):
+            builds = [release.workflow_build(r["id"], reservation=r["run_number"] in (2, 3, 4, 6))
+                      for r in records]
+        self.assertEqual(builds, [10, 11, 12, 13, 14, 15, 16])
+
+    def test_preview_checks_both_histories_without_dispatch_or_private_data_in_public_calls(self):
+        args = self.args()
+        pages = [[{"tag_name": "v0.2.5", "draft": True, "assets": [
+            {"id": 7, "name": "release-manifest.json"}]}]]
+        manifest = {"version": "0.2.5", "build": 10, "commit": COMMIT}
+        with patch.object(release, "run", side_effect=[
+                self.latest(1), "[]", "[[]]", json.dumps(pages), json.dumps(manifest)]) as api:
+            self.assertEqual(release.private_build(args), 11)
+        calls = [" ".join(c.args[0]) for c in api.call_args_list]
+        self.assertTrue(any("owner/private/releases?" in c for c in calls))
+        self.assertTrue(any(release.PUBLIC_REPOSITORY + "/releases/assets/7" in c for c in calls))
+        self.assertFalse(any("POST" in c for c in calls))
+        for c in calls:
+            if release.PUBLIC_REPOSITORY in c:
+                self.assertNotIn(args.version, c)
+                self.assertNotIn(COMMIT, c)
+
+    def test_concurrent_dispatch_uses_returned_id_not_the_preview_or_latest_run(self):
+        args = self.args(reserve=True)
+        # Both clients preview 11. Another dispatch takes run 2 before this one.
+        with patch.object(release, "check_repository"), patch.object(release, "run", side_effect=[
+                self.latest(1), '{"workflow_run_id":1003}', json.dumps(self.record(3, True))]) as api:
+            self.assertEqual(release.private_build(args), 12)
+        post = api.call_args_list[1].args[0]
+        self.assertIn("inputs[version]=reserve", post)
+        self.assertIn("inputs[reserve_only]=true", post)
+        self.assertIn("POST", post)
+        for value in (args.version, args.repository, COMMIT):
+            self.assertNotIn(value, " ".join(post))
+        self.assertTrue(api.call_args_list[2].args[0][-1].endswith("/runs/1003"))
+
+    def test_empty_dispatch_response_never_guesses_or_dispatches_twice(self):
+        with patch.object(release, "check_repository"), patch.object(release, "run",
+                side_effect=[self.latest(1), ""]) as api, self.assertRaises(ValueError):
+            release.private_build(self.args(True))
+        self.assertEqual(api.call_count, 2)
+
+    def test_retry_only_reads_the_same_assigned_id_after_temporary_404(self):
+        missing = release.subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 404")
+        with patch.object(release.time, "sleep"), patch.object(release, "run", side_effect=[
+                missing, json.dumps(self.record(2, True))]) as api:
+            self.assertEqual(release.workflow_build(1002, reservation=True), 11)
+        self.assertEqual(api.call_args_list[0], api.call_args_list[1])
+
+    def test_wrong_run_or_workflow_cannot_allocate_a_build(self):
+        for record in [self.record(2), self.record(2, True, id=7),
+                       self.record(2, True, workflow_id=1), self.record(2, True, head_branch="other"),
+                       self.record(2, True, repository={"full_name": "owner/fork"}),
+                       self.record(2, True, path=".github/workflows/ci.yml")]:
+            with self.subTest(record=record), patch.object(release, "run", return_value=json.dumps(record)), \
+                    self.assertRaises(ValueError):
+                release.workflow_build(1002, reservation=True)
+
+    def test_counter_must_be_present_and_in_range(self):
+        self.assertEqual(release.build_for_run(9990), 9999)
+        for number in (0, -1, True, "2", 9991):
+            with self.subTest(number=number), self.assertRaises(ValueError):
+                release.build_for_run(number)
+        for result in ('{"workflow_runs":[]}', self.latest(9990)):
+            with patch.object(release, "run", return_value=result) as api, self.assertRaises(ValueError):
+                release.private_build(self.args(True))
+            self.assertEqual(api.call_count, 1)
+
+    def test_manifest_ahead_of_preview_stops_before_reservation(self):
+        pages = [[{"tag_name": "v0.2.5", "assets": [{"id": 7, "name": "release-manifest.json"}]}]]
+        manifest = {"version": "0.2.5", "build": 11, "commit": COMMIT}
+        for responses in [["[]", json.dumps(pages), json.dumps(manifest)],
+                          ["[]", "[[]]", json.dumps(pages), json.dumps(manifest)]]:
+            with patch.object(release, "run", side_effect=[self.latest(1)] + responses) as api, \
+                    self.assertRaisesRegex(ValueError, "greater than"):
+                release.private_build(self.args(True))
+            self.assertFalse(any("POST" in c.args[0] for c in api.call_args_list))
+
+    def test_rerun_keeps_number_unless_a_later_run_exists(self):
+        retry = json.dumps(self.record(2, run_attempt=2))
+        with patch.object(release, "run", side_effect=[retry, self.latest(2)]):
+            self.assertEqual(release.workflow_build(1002), 11)
+        with patch.object(release, "run", side_effect=[retry, self.latest(3)]), \
+                self.assertRaisesRegex(ValueError, "later build"):
+            release.workflow_build(1002)
 
     def test_private_release_notes_name_the_mac_and_the_private_repository(self):
         notes = release.release_notes("0.2.0", 6, COMMIT, private_release=True)

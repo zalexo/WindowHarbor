@@ -3,16 +3,13 @@
 # repository (the `origin` remote). Only people with access to that repository can download
 # it. See "Private test releases" in docs/releases.md.
 #
-#   scripts/release-private.sh --dry-run 0.2.1   # every check, test and build; nothing on GitHub
-#   scripts/release-private.sh 0.2.1             # the same, then the prerelease with its files
+#   scripts/release-private.sh --dry-run 0.2.6-beta.1  # preview and build, no writes to GitHub
+#   scripts/release-private.sh 0.2.6-beta.1            # reserve a number, build and release privately
 #
 # The app is ad-hoc signed, as every local build. It is never launched here.
 set -euo pipefail
 repo_dir="${0:A:h:h}"
 cd "$repo_dir"
-
-# Build numbers 2 to 5 were already used by local test builds before the first release.
-readonly lowest_build=6
 
 dry_run=false
 if [[ "${1:-}" == "--dry-run" ]]; then dry_run=true; shift; fi
@@ -39,15 +36,20 @@ visibility="$(gh api "repos/$repository" --jq .visibility)"
 [[ "$visibility" == private ]] \
     || fail "origin is $visibility; public releases are prepared by the release workflow instead"
 
-build="$(python3 scripts/prepare-release.py next-build --repository "$repository" --floor "$lowest_build")"
-python3 scripts/prepare-release.py check \
-    --version "$version" --build "$build" --commit "$commit" --repository "$repository"
-step "Version $version, build $build, source commit ${commit:0:12}"
-
 step "Running release tool tests"
 python3 -m unittest discover -s Tests/ReleaseTools -p 'test_*.py'
 step "Running the test suite"
 ./scripts/test.sh
+
+allocation=(--repository "$repository" --version "$version" --commit "$commit")
+if $dry_run; then
+    step "Previewing the shared build number without reserving it"
+else
+    step "Reserving a build number through public Actions (no private metadata)"
+    allocation+=(--reserve)
+fi
+build="$(python3 scripts/prepare-release.py private-build "${allocation[@]}")"
+step "Version $version, build $build, source commit ${commit:0:12}"
 
 step "Building the app"
 archive="WindowHarbor-$version-arm64.zip"
@@ -68,6 +70,9 @@ if $dry_run; then
     exit 0
 fi
 
+step "Checking the release history again"
+python3 scripts/prepare-release.py check --private-release --version "$version" --build "$build" \
+    --commit "$commit" --repository "$repository"
 step "Creating prerelease v$version"
 (cd "$notes_dir" && gh release create "v$version" \
     --repo "$repository" --target "$commit" \

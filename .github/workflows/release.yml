@@ -1,4 +1,5 @@
 name: Prepare test release
+run-name: ${{ inputs.reserve_only && 'Reserve build number' || 'Prepare test release' }}
 
 on:
   workflow_dispatch:
@@ -12,19 +13,24 @@ on:
         required: true
         default: true
         type: boolean
+      reserve_only:
+        description: "Reserve a number only (used by the private release script, skips both jobs)"
+        default: false
+        type: boolean
 
 permissions:
   contents: read
+  actions: read
 
-# Serialize version/build allocation and publication across every release version.
+# A reservation consumes a run number without queuing a Mac or displacing a pending release.
 concurrency:
-  group: windowharbor-release-draft
+  group: ${{ inputs.reserve_only && github.run_id || 'windowharbor-release-draft' }}
   cancel-in-progress: false
 
 jobs:
   build:
     name: Verify Apple Silicon candidate
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.reserve_only
     runs-on: macos-15
     timeout-minutes: 25
     env:
@@ -60,8 +66,8 @@ jobs:
         id: identity
         run: |
           set -euo pipefail
-          # Private releases used builds through 9. Public workflow runs start at 1.
-          build=$((GITHUB_RUN_NUMBER + 9))
+          build=$(python3 scripts/prepare-release.py workflow-build \
+            --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID")
           python3 scripts/prepare-release.py check \
             --version "$RELEASE_VERSION" --build "$build" --commit "$SOURCE_COMMIT" \
             --repository "$GITHUB_REPOSITORY"
@@ -131,6 +137,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     env:
       RELEASE_VERSION: ${{ inputs.version }}
       BUILD_NUMBER: ${{ needs.build.outputs.build }}
@@ -154,6 +161,8 @@ jobs:
         working-directory: candidate
         run: |
           set -euo pipefail
+          test "$BUILD_NUMBER" = "$(python3 ../scripts/prepare-release.py workflow-build \
+            --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID")"
           python3 ../scripts/prepare-release.py check \
             --version "$RELEASE_VERSION" --build "$BUILD_NUMBER" --commit "$SOURCE_COMMIT" \
             --repository "$GITHUB_REPOSITORY"

@@ -146,33 +146,30 @@ cannot check this itself.
 
 ## Private test releases from the maintainer's Mac
 
-Before the source went public, the maintainer built `v0.2.1` through `v0.2.4`
-(builds 6 through 9) on a Mac. These prereleases are available only to people
-with access to the private repository. The first one used the commands below.
+Use this path to try changes on your own Macs before a public release. Commit
+your changes on `main` and push to the private `origin`. Sign in to GitHub CLI
+with permission to create private releases and dispatch the public release
+workflow. Only people with access to the private repository can download the ZIP.
 
 ```sh
-scripts/release-private.sh --dry-run 0.2.1
-scripts/release-private.sh 0.2.1
+scripts/release-private.sh --dry-run 0.2.6-beta.1
+scripts/release-private.sh 0.2.6-beta.1
 ```
 
-Use the [public workflow](#prepare-a-test-release-on-github) for new test releases.
-The private script and the public workflow cannot see each other's build history.
-Before resuming private builds, coordinate the counters to avoid reusing a number.
+Choose a fresh version for each release, for example `0.2.6-beta.2` for the
+second test. A beta suffix here still builds the ordinary app without Sparkle.
 
-The script:
+Both commands require a clean checkout at `origin/main` and a private origin.
+They run the release tool tests and `scripts/test.sh`, check both release histories,
+build the ad-hoc arm64 app on this Mac and verify the ZIP without launching it.
 
-1. stops unless the working tree is clean, the checkout is at `origin/main` and `origin`
-   is a private GitHub repository;
-2. takes the next build number above every release build already in that repository,
-   never below 6: local test builds used 2 to 5 before the first release;
-3. checks that the version and its tag are still free;
-4. runs the release tool tests and `scripts/test.sh`;
-5. builds the arm64 app with an ad-hoc signature, checks the archive and writes
-   `release-manifest.json`, `SHA256SUMS.txt` and the release notes;
-6. creates the prerelease `v<version>` with those three files and the ZIP.
-
-The dry run does everything except the last step. The script never launches the app.
-Each step prints the time it started; the tests and the build take a few minutes.
+- **Dry run.** The script estimates the next number. It writes nothing to GitHub.
+  A later run may get a different number. Keep this local ZIP out of distribution.
+- **Private release.** The script [reserves a number](#shared-build-counter)
+  before building and rechecks both histories before upload. It creates a
+  prerelease in the private repository with the ZIP, `release-manifest.json`,
+  `SHA256SUMS.txt` and release notes. The reservation is visible in public Actions.
+  The private version, source commit and files stay private.
 
 ### Install a private test release
 
@@ -199,7 +196,7 @@ builds have no updater.
 
 ## Prepare a test release on GitHub
 
-Release builds run only in the public repository: testers and the update feed need
+GitHub Actions builds releases only in the public repository because testers and the update feed need
 publicly downloadable assets, and the commit stamped into the app must be one anyone
 can inspect. In a private repository the workflow stops at its first step, which
 reads the repository's visibility from the GitHub API. So first
@@ -210,7 +207,8 @@ No custom credentials or Apple Developer membership are needed for this stage.
 
 1. Open [Actions → Prepare test release](https://github.com/zalexo/WindowHarbor/actions/workflows/release.yml)
    and choose **Run workflow**.
-2. Select **main** and enter the version without a `v` prefix. For an ordinary
+2. Select **main**, leave **Reserve a number only** unchecked and enter the
+   version without a `v` prefix. For an ordinary
    build such as `0.2.5`, **clear the Experimental Sparkle Beta checkbox**.
    For the experimental Debug build, leave the box checked (the default) and
    enter a beta version such as `0.3.0-beta.1`. Both modes prepare a draft
@@ -236,7 +234,7 @@ public: the prerelease flag is not access control.
 [GitHub release management](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 and [draft visibility](https://docs.github.com/en/repositories/releasing-projects-on-github/viewing-your-repositorys-releases-and-tags).
 
-Only `GITHUB_TOKEN` is used. The workflow explicitly ad-hoc signs, never requests
+The public workflow uses only `GITHUB_TOKEN`. The workflow explicitly ad-hoc signs, never requests
 Accessibility and never launches the app or restores windows. Source SHA and toolchain
 are recorded; the hosted image can still change. Configuring a workflow does not prove
 its first hosted run; the maintainer records actual results in a verification log kept
@@ -259,17 +257,38 @@ Choose the user version intentionally: patch for fixes, minor for the next featu
 set, and 1.0 only when a stable release is intended and accepted. CI does not infer
 product changes from commit messages or release on every main push.
 
-The public workflow sets the build to `GITHUB_RUN_NUMBER + 9`. Build 1 is
-reserved for local builds, early tests used 2 through 5, and private releases
-used 6 through 9. GitHub [starts each workflow counter at 1](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables),
-so the first public run gets build 10. The separate macOS CI counter has no effect.
+### Shared build counter
 
-Release jobs run one at a time. Failed runs can leave gaps. Rerunning a job keeps
-its number. A retry can succeed only if the tag and version are still free and
-the build exceeds every previous release and draft in the public repository.
-Keep the manifests and the workflow counter. If the counter changes, adjust the
-offset before the next run so the build exceeds the previous maximum. The upper
-limit is 9999 for the single-component build format.
+The public [Prepare test release workflow](../.github/workflows/release.yml)
+assigns numbers for both repositories. Each new run consumes one number.
+GitHub [assigns a run number per workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables).
+Both paths add 9 to that number. Build 1 is local, early tests used 2 through 5
+and the first private releases used 6 through 9. The [first public run](https://github.com/zalexo/WindowHarbor/actions/runs/50138868476)
+prepared the 0.2.5 draft as build 10.
+
+| Example sequence | Workflow run | Build |
+| --- | ---: | ---: |
+| Public 0.2.5 draft | 1 | 10 |
+| Private 0.2.6-beta.1 | 2 | 11 |
+| Private 0.2.6-beta.2 | 3 | 12 |
+| Private 0.2.6-beta.3 | 4 | 13 |
+| Public 0.2.6 draft | 5 | 14 |
+
+For a private release the Mac sends a [workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+with fixed inputs on public `main`. The **Reserve build number** run skips both
+jobs. Its actor, time and run number are public. There is no public build,
+artifact, tag or release. The Mac reads the exact run ID returned by GitHub,
+so simultaneous requests get distinct numbers in dispatch order. The public
+workflow never reads the private repository and needs no extra secret.
+
+Publish the updated workflow before the first reservation. Use the current
+scripts on every Mac. An older private script only knows its own history.
+If dispatch or lookup fails, check Actions before starting again. A failed or
+cancelled run can leave a gap. A rerun keeps its number and the workflow
+rejects a retry after a newer run. A draft or release already using the version
+still blocks it. Keep all manifests. If the workflow ID changes, reconcile both
+histories and migrate the ID and offset together in `scripts/prepare-release.py`.
+The single-component build limit is 9999. Plan a migration before reaching it.
 
 SHA identifies source; the ZIP checksum identifies bytes. A fresh build of the same
 commit need not be byte-identical. The chosen permanent Bundle ID is

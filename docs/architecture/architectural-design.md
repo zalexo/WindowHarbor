@@ -874,12 +874,15 @@ manual version only on main, builds only in a public repository (its first step 
 the visibility from the GitHub API and stops the run anywhere else) and checks out the
 exact dispatch SHA. It pins Xcode 16.4
 on native arm64 macos-15, runs the canonical checks and release-tool regressions, then
-builds an ad-hoc candidate. The workflow adds 9 to `GITHUB_RUN_NUMBER` so the
-first public run gets build 10, following private build 9. The Python preparation
-tool validates `X.Y.Z` or `X.Y.Z-beta.N` and a build in 2…9999. It checks tags
-and release manifests, including drafts, for reuse or stale builds.
-Builds are serialized. A new workflow counter requires an explicit migration above the
-previous maximum; manifests must be retained. Bundle identity, ZIP integrity, actual
+builds an ad-hoc candidate. Public builds and private tests share the
+[release workflow counter](../releases.md#shared-build-counter). The release tool
+checks the workflow ID and uses the assigned run number plus 9. A private build
+dispatches a reservation with fixed inputs and reads back that exact run. Both
+hosted jobs skip reservations. The Mac alone checks both release histories.
+Public jobs use the public repository token and check public history only.
+The tool validates `X.Y.Z` or `X.Y.Z-beta.N` and build numbers from 2 to 9999.
+Public releases run serially. Reservations have their own concurrency groups.
+Bundle identity, ZIP integrity, actual
 arm64 architecture, Mach-O macOS 14 target and ad-hoc signature are verified without
 launching the app. A manifest records source/toolchain/signing status and ZIP SHA-256.
 Verified files are retained for seven days and transferred to a separate job that
