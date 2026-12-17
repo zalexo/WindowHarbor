@@ -1,0 +1,15 @@
+.build/
+.swiftpm/
+dist/
+.DS_Store
+*.xcuserstate
+.idea/
+.cursor/
+site/
+*.xcworkspace
+xcuserdata/
+DerivedData/
+__pycache__/
+
+# Reviewed manual results are shared deliberately, not committed by accident.
+local-manual-results.md

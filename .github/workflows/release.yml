@@ -1,0 +1,174 @@
+name: Prepare test release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version: X.Y.Z or X.Y.Z-beta.N (without v)"
+        required: true
+        type: string
+      sparkle_beta:
+        description: "Experimental Sparkle Beta (requires -beta.N; Debug/ad-hoc, archive signature is a separate maintainer step)"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+# Serialize version/build allocation and publication across every release version.
+concurrency:
+  group: windowharbor-release-draft
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Verify Apple Silicon candidate
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      RELEASE_VERSION: ${{ inputs.version }}
+      SOURCE_COMMIT: ${{ github.sha }}
+      GH_TOKEN: ${{ github.token }}
+      SPARKLE_BETA: ${{ inputs.sparkle_beta }}
+    outputs:
+      build: ${{ steps.identity.outputs.build }}
+      archive: ${{ steps.identity.outputs.archive }}
+
+    steps:
+      # Releases are built only in the public repository: testers and the update feed
+      # need publicly downloadable assets, and the stamped commit must be one anyone
+      # can inspect. Anywhere else the run stops here and the draft job is skipped.
+      - name: Refuse to build outside the public repository
+        run: |
+          set -euo pipefail
+          visibility=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)
+          if [[ "$visibility" != public ]]; then
+            echo "Release builds run only in the public repository; this one is $visibility." >&2
+            exit 1
+          fi
+
+      - name: Check out exact source revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate version and allocate build identity
+        id: identity
+        run: |
+          set -euo pipefail
+          build=$((GITHUB_RUN_NUMBER + 1))
+          python3 scripts/prepare-release.py check \
+            --version "$RELEASE_VERSION" --build "$build" --commit "$SOURCE_COMMIT" \
+            --repository "$GITHUB_REPOSITORY"
+          if [[ "$SPARKLE_BETA" == true && "$RELEASE_VERSION" != *-beta.* ]]; then
+            echo "Experimental Sparkle packages require X.Y.Z-beta.N" >&2
+            exit 1
+          fi
+          printf '%s\n' "BUILD_NUMBER=$build" >> "$GITHUB_ENV"
+          printf '%s\n' "build=$build" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "archive=WindowHarbor-${RELEASE_VERSION}-arm64.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Record runner and pinned toolchain
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sw_vers
+          xcodebuild -version
+          xcrun swift --version
+
+      - name: Run release preparation checks
+        run: python3 -m unittest discover -s Tests/ReleaseTools -p 'test_*.py'
+
+      - name: Run hook and Swift tests
+        run: ./scripts/test.sh
+
+      - name: Build ad-hoc candidate
+        if: ${{ !inputs.sparkle_beta }}
+        env:
+          EXPECTED_ARCH: arm64
+          SIGNING_IDENTITY: "-"
+        run: ./scripts/build-app.sh
+
+      - name: Build experimental Sparkle Beta candidate
+        if: ${{ inputs.sparkle_beta }}
+        env:
+          EXPECTED_ARCH: arm64
+        run: ./scripts/build-sparkle-debug-app.sh
+
+      - name: Verify archive and prepare release metadata
+        env:
+          ARCHIVE: ${{ steps.identity.outputs.archive }}
+        run: |
+          set -euo pipefail
+          mode=()
+          if [[ "$SPARKLE_BETA" == true ]]; then mode+=(--sparkle-beta); fi
+          python3 scripts/prepare-release.py package \
+            --version "$RELEASE_VERSION" --build "$BUILD_NUMBER" --commit "$SOURCE_COMMIT" \
+            --artifact "dist/$ARCHIVE" --output-dir dist "${mode[@]}"
+
+      - name: Transfer verified candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-candidate
+          path: |
+            dist/${{ steps.identity.outputs.archive }}
+            dist/release-manifest.json
+            dist/SHA256SUMS.txt
+            dist/release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: Create draft prerelease
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      BUILD_NUMBER: ${{ needs.build.outputs.build }}
+      SOURCE_COMMIT: ${{ github.sha }}
+      ARCHIVE: ${{ needs.build.outputs.archive }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out release preparation tool
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Download verified candidate
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release-candidate
+          path: candidate
+
+      - name: Recheck allocation and transfer integrity
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          python3 ../scripts/prepare-release.py check \
+            --version "$RELEASE_VERSION" --build "$BUILD_NUMBER" --commit "$SOURCE_COMMIT" \
+            --repository "$GITHUB_REPOSITORY"
+          sha256sum --check SHA256SUMS.txt
+          test -f "$ARCHIVE"
+          test -f release-manifest.json
+          test -f release-notes.md
+
+      # This is deliberately the only repository mutation. A failed upload may leave
+      # a partial draft: do not overwrite it on rerun; inspect/delete it explicitly.
+      - name: Create draft with complete candidate files
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          gh release create "v$RELEASE_VERSION" \
+            --repo "$GITHUB_REPOSITORY" --target "$SOURCE_COMMIT" \
+            --draft --prerelease --latest=false \
+            --title "WindowHarbor $RELEASE_VERSION" \
+            --notes-file release-notes.md \
+            "$ARCHIVE" release-manifest.json SHA256SUMS.txt

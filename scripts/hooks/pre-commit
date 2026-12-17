@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ "${SKIP_ARCH_DOC_CHECK:-0}" == "1" ]]; then
+  exit 0
+fi
+
+staged_sources=$(git diff --cached --name-only -- 'Sources/' || true)
+if [[ -n "$staged_sources" ]]; then
+  staged_arch_doc=$(git diff --cached --name-only -- 'docs/architecture/high-level-design.md' 'docs/architecture/architectural-design.md' || true)
+  if [[ -z "$staged_arch_doc" ]]; then
+    echo "ERROR: Swift files in Sources/ are staged, but neither docs/architecture/high-level-design.md nor docs/architecture/architectural-design.md was updated." >&2
+    echo "Please update docs/architecture/ or set SKIP_ARCH_DOC_CHECK=1 if no behavior/design changed." >&2
+    exit 1
+  fi
+fi

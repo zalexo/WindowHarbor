@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="648" viewBox="0 24 880 648">
+  <title>WindowHarbor operational lifecycle</title>
+  <desc>Startup, observation, display change, restore or learn after a cooldown, and where the manual commands enter.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+           font-size: 13px; fill: #1F2328; }
+    .title { font-size: 15px; font-weight: 600; }
+    .small { font-size: 12px; fill: #59636E; }
+    .label { font-size: 12px; fill: #59636E; }
+    .box   { fill: #F6F8FA; stroke: #8C959F; stroke-width: 1; }
+    .main  { fill: #DDF4FF; stroke: #0969DA; stroke-width: 1; }
+    .ax    { fill: #DAFBE1; stroke: #1A7F37; stroke-width: 1; }
+    .io    { fill: #FFF8C5; stroke: #9A6700; stroke-width: 1; }
+    .os    { fill: #FFFFFF; stroke: #8C959F; stroke-width: 1; stroke-dasharray: 4 3; }
+    .stop  { fill: #FFEBE9; stroke: #CF222E; stroke-width: 1; }
+    .group { fill: none; stroke: #D0D7DE; stroke-width: 1; }
+    .line  { fill: none; stroke: #59636E; stroke-width: 1.3; }
+    .dash  { fill: none; stroke: #59636E; stroke-width: 1.3; stroke-dasharray: 5 4; }
+    .head  { fill: #59636E; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #E6EDF3; }
+      .small, .label { fill: #9198A1; }
+      .box   { fill: #151B23; stroke: #3D444D; }
+      .main  { fill: #0C2D4B; stroke: #4493F8; }
+      .ax    { fill: #0F2E1B; stroke: #3FB950; }
+      .io    { fill: #2E2410; stroke: #D29922; }
+      .os    { fill: #0D1117; stroke: #3D444D; }
+      .stop  { fill: #3A1418; stroke: #F85149; }
+      .group { stroke: #3D444D; }
+      .line, .dash { stroke: #9198A1; }
+      .head  { fill: #9198A1; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+  <rect class="group" x="16" y="40" width="640" height="104" rx="8"/>
+  <text class="label" x="28" y="58">Startup</text>
+  <rect class="io" x="32" y="72" width="184" height="56" rx="8"/>
+  <text x="124" y="97" text-anchor="middle">Writer lease</text>
+  <text class="small" x="124" y="113" text-anchor="middle">busy: exit 75</text>
+  <rect class="main" x="248" y="72" width="184" height="56" rx="8"/>
+  <text x="340" y="97" text-anchor="middle">Accessibility trust</text>
+  <text class="small" x="340" y="113" text-anchor="middle">re-checked every 1.5 s</text>
+  <rect class="ax" x="464" y="72" width="176" height="56" rx="8"/>
+  <text x="552" y="97" text-anchor="middle">First trusted settle</text>
+  <text class="small" x="552" y="113" text-anchor="middle">adopts setup, no restore</text>
+  <path class="line" d="M216,100 H248" marker-end="url(#arrow)"/>
+  <path class="line" d="M432,100 H464" marker-end="url(#arrow)"/>
+  <rect class="group" x="16" y="160" width="640" height="160" rx="8"/>
+  <text class="label" x="28" y="178">Observation</text>
+  <rect class="main" x="32" y="192" width="200" height="48" rx="8"/>
+  <text x="132" y="213" text-anchor="middle">Window and app events</text>
+  <text class="small" x="132" y="229" text-anchor="middle">AX notifications, launch, quit</text>
+  <rect class="ax" x="264" y="192" width="168" height="48" rx="8"/>
+  <text x="348" y="213" text-anchor="middle">requestCapture</text>
+  <text class="small" x="348" y="229" text-anchor="middle">debounce 0.6 s</text>
+  <rect class="ax" x="464" y="192" width="176" height="48" rx="8"/>
+  <text x="552" y="213" text-anchor="middle">capture</text>
+  <text class="small" x="552" y="229" text-anchor="middle">admitted learning</text>
+  <path class="line" d="M232,216 H264" marker-end="url(#arrow)"/>
+  <path class="line" d="M432,216 H464" marker-end="url(#arrow)"/>
+  <rect class="main" x="32" y="256" width="200" height="48" rx="8"/>
+  <text x="132" y="277" text-anchor="middle">Reconcile timer</text>
+  <text class="small" x="132" y="293" text-anchor="middle">every 20 s</text>
+  <path class="line" d="M232,280 H248 V228 H264" marker-end="url(#arrow)"/>
+  <rect class="main" x="264" y="256" width="208" height="48" rx="8"/>
+  <text x="368" y="277" text-anchor="middle">Space change or app</text>
+  <text class="small" x="368" y="293" text-anchor="middle">activation: capture at 0.35 s</text>
+  <path class="line" d="M368,256 V240" marker-end="url(#arrow)"/>
+  <path class="line" d="M552,128 V192" marker-end="url(#arrow)"/>
+  <rect class="group" x="16" y="344" width="640" height="280" rx="8"/>
+  <text class="label" x="28" y="362">Display change, sleep or wake</text>
+  <rect class="main" x="32" y="384" width="200" height="48" rx="8"/>
+  <text x="132" y="405" text-anchor="middle">Display change callback</text>
+  <text class="small" x="132" y="421" text-anchor="middle">epoch advances, freeze</text>
+  <rect class="main" x="264" y="384" width="208" height="48" rx="8"/>
+  <text x="368" y="405" text-anchor="middle">Sampler on main thread</text>
+  <text class="small" x="368" y="421" text-anchor="middle">3 equal readings, 1 s apart</text>
+  <rect class="box" x="504" y="384" width="136" height="48" rx="8"/>
+  <text x="572" y="412.5" text-anchor="middle">Known setup?</text>
+  <path class="line" d="M232,408 H264" marker-end="url(#arrow)"/>
+  <path class="line" d="M472,408 H504" marker-end="url(#arrow)"/>
+  <rect class="ax" x="336" y="464" width="144" height="64" rx="8"/>
+  <text x="408" y="493" text-anchor="middle">Learn after cooldown</text>
+  <text class="small" x="408" y="509" text-anchor="middle">new setup</text>
+  <rect class="ax" x="496" y="464" width="160" height="64" rx="8"/>
+  <text x="576" y="493" text-anchor="middle">Restore pass</text>
+  <text class="small" x="576" y="509" text-anchor="middle">known setup</text>
+  <path class="line" d="M540,432 V448 H408 V464" marker-end="url(#arrow)"/>
+  <text class="label" x="448" y="442">new</text>
+  <path class="line" d="M604,432 V464" marker-end="url(#arrow)"/>
+  <text class="label" x="612" y="452">known</text>
+  <rect class="ax" x="384" y="560" width="232" height="48" rx="8"/>
+  <text x="500" y="581" text-anchor="middle">Learning cooldown 5 s</text>
+  <text class="small" x="500" y="597" text-anchor="middle">follow-up capture at 5.2 s</text>
+  <path class="line" d="M408,528 V544 H448 V560" marker-end="url(#arrow)"/>
+  <path class="line" d="M576,528 V544 H552 V560" marker-end="url(#arrow)"/>
+  <path class="dash" d="M384,584 H24 V320" marker-end="url(#arrow)"/>
+  <text class="label" x="36" y="576">back to observation</text>
+  <rect class="group" x="680" y="40" width="192" height="576" rx="8"/>
+  <text class="label" x="692" y="58">Manual commands</text>
+  <rect class="main" x="692" y="192" width="168" height="48" rx="8"/>
+  <text x="776" y="213" text-anchor="middle">Save Current Positions</text>
+  <text class="small" x="776" y="229" text-anchor="middle">admitted after cooldown</text>
+  <path class="dash" d="M692,216 H640" marker-end="url(#arrow)"/>
+  <rect class="main" x="692" y="264" width="168" height="48" rx="8"/>
+  <text x="776" y="285" text-anchor="middle">Pause Automatic Mode</text>
+  <text class="small" x="776" y="301" text-anchor="middle">stops automatic work</text>
+  <path class="dash" d="M692,288 H656" marker-end="url(#arrow)"/>
+  <rect class="stop" x="692" y="384" width="168" height="48" rx="8"/>
+  <text x="776" y="405" text-anchor="middle">Refused while displays</text>
+  <text class="small" x="776" y="421" text-anchor="middle">or a restore settle</text>
+  <rect class="main" x="692" y="448" width="168" height="48" rx="8"/>
+  <text x="776" y="469" text-anchor="middle">Restore This Setup Now</text>
+  <text class="small" x="776" y="485" text-anchor="middle">also works while paused</text>
+  <path class="dash" d="M692,472 H656" marker-end="url(#arrow)"/>
+  <rect class="main" x="692" y="552" width="168" height="48" rx="8"/>
+  <text x="776" y="573" text-anchor="middle">Undo Last Geometry</text>
+  <text class="small" x="776" y="589" text-anchor="middle">Restore</text>
+  <path class="dash" d="M692,576 H640 V528" marker-end="url(#arrow)"/>
+  <rect class="main" x="16" y="640" width="16" height="12" rx="3"/>
+  <text class="label" x="38" y="650">Main thread</text>
+  <rect class="ax" x="132.4" y="640" width="16" height="12" rx="3"/>
+  <text class="label" x="154.4" y="650">Engine queue (AX)</text>
+  <rect class="io" x="287.20000000000005" y="640" width="16" height="12" rx="3"/>
+  <text class="label" x="309.20000000000005" y="650">Profile files</text>
+  <rect class="stop" x="416.40000000000003" y="640" width="16" height="12" rx="3"/>
+  <text class="label" x="438.40000000000003" y="650">Refusal</text>
+</svg>

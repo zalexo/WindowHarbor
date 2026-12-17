@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1048" width="880" height="1048" role="img">
+  <title>How a live window is bound to a saved row</title>
+  <desc>Three binding paths are tried in order: the composite lifetime reference, the unique AXIdentifier fallback and the interchangeable-twins pass; a window left over is withheld or learned as a new row.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+           font-size: 13px; fill: #1F2328; }
+    .title { font-size: 15px; font-weight: 600; }
+    .small { font-size: 12px; fill: #59636E; }
+    .label { font-size: 12px; fill: #59636E; }
+    .box   { fill: #F6F8FA; stroke: #8C959F; stroke-width: 1; }
+    .main  { fill: #DDF4FF; stroke: #0969DA; stroke-width: 1; }
+    .ax    { fill: #DAFBE1; stroke: #1A7F37; stroke-width: 1; }
+    .io    { fill: #FFF8C5; stroke: #9A6700; stroke-width: 1; }
+    .os    { fill: #FFFFFF; stroke: #8C959F; stroke-width: 1; stroke-dasharray: 4 3; }
+    .stop  { fill: #FFEBE9; stroke: #CF222E; stroke-width: 1; }
+    .group { fill: none; stroke: #D0D7DE; stroke-width: 1; }
+    .line  { fill: none; stroke: #59636E; stroke-width: 1.3; }
+    .dash  { fill: none; stroke: #59636E; stroke-width: 1.3; stroke-dasharray: 5 4; }
+    .head  { fill: #59636E; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #E6EDF3; }
+      .small, .label { fill: #9198A1; }
+      .box   { fill: #151B23; stroke: #3D444D; }
+      .main  { fill: #0C2D4B; stroke: #4493F8; }
+      .ax    { fill: #0F2E1B; stroke: #3FB950; }
+      .io    { fill: #2E2410; stroke: #D29922; }
+      .os    { fill: #0D1117; stroke: #3D444D; }
+      .stop  { fill: #3A1418; stroke: #F85149; }
+      .group { stroke: #3D444D; }
+      .line, .dash { stroke: #9198A1; }
+      .head  { fill: #9198A1; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+  <rect class="ax" x="32" y="40" width="816" height="40" rx="8"/>
+  <text x="440.0" y="64.5" text-anchor="middle">WindowMatcher.rebindPlacements: saved rows without a live identity against live windows of the same bundle</text>
+  <rect class="group" x="16" y="112" width="848" height="160" rx="8"/>
+  <text class="title" x="32" y="136">1  Composite reference (boot UUID, process, launch date, window number)</text>
+  <rect class="ax" x="32" y="152" width="256" height="48" rx="8"/>
+  <text x="160.0" y="172.5" text-anchor="middle">Same bundle; all four reference</text>
+  <text x="160.0" y="188.5" text-anchor="middle">fields equal, reference valid</text>
+  <rect class="ax" x="312" y="152" width="256" height="48" rx="8"/>
+  <text x="440.0" y="172.5" text-anchor="middle">The saved reference is unique;</text>
+  <text x="440.0" y="188.5" text-anchor="middle">exactly one live window has it</text>
+  <rect class="ax" x="592" y="152" width="256" height="48" rx="8"/>
+  <text x="720.0" y="172.5" text-anchor="middle">The row is not alive and</text>
+  <text x="720.0" y="188.5" text-anchor="middle">the live window is not claimed</text>
+  <text class="small" x="32" y="224">Live reference: one AX frame and one CG record agree within 1 pt, one-to-one, with the same</text>
+  <text class="small" x="32" y="240">PID, ID and bounds in both snapshots; or the window number read from the element (not for twins).</text>
+  <text class="small" x="32" y="256">Bound, even if frame or mode changed, for example after a display change.</text>
+  <path class="line" d="M440,272 L440,304" marker-end="url(#arrow)"/>
+  <text class="label" x="448" y="292">no match</text>
+  <rect class="group" x="16" y="304" width="848" height="144" rx="8"/>
+  <text class="title" x="32" y="328">2  Fallback: unique AXIdentifier (every condition must hold)</text>
+  <rect class="ax" x="32" y="344" width="256" height="48" rx="8"/>
+  <text x="160.0" y="364.5" text-anchor="middle">Same bundle; AXIdentifier is</text>
+  <text x="160.0" y="380.5" text-anchor="middle">meaningful and unique</text>
+  <rect class="ax" x="312" y="344" width="256" height="48" rx="8"/>
+  <text x="440.0" y="364.5" text-anchor="middle">Compatible known mode: fullscreen</text>
+  <text x="440.0" y="380.5" text-anchor="middle">to fullscreen, windowed to windowed</text>
+  <rect class="ax" x="592" y="344" width="256" height="48" rx="8"/>
+  <text x="720.0" y="364.5" text-anchor="middle">Both frames valid and within 0.02</text>
+  <text x="720.0" y="380.5" text-anchor="middle">in each of x, y, width, height</text>
+  <text class="small" x="32" y="416">Meaningful: not empty, not a generic id. Unique across all saved rows and live windows of the bundle.</text>
+  <text class="small" x="32" y="432">Bound. 0.02 is a conservative tolerance, not a measured confidence; an unknown mode never passes.</text>
+  <path class="line" d="M440,448 L440,480" marker-end="url(#arrow)"/>
+  <text class="label" x="448" y="468">no match</text>
+  <rect class="group" x="16" y="480" width="848" height="160" rx="8"/>
+  <text class="title" x="32" y="504">3  Interchangeable twins (windows that cannot be told apart)</text>
+  <rect class="ax" x="32" y="520" width="256" height="48" rx="8"/>
+  <text x="160.0" y="540.5" text-anchor="middle">N windows of one launch share</text>
+  <text x="160.0" y="556.5" text-anchor="middle">a frame; none has a reference</text>
+  <rect class="ax" x="312" y="520" width="256" height="48" rx="8"/>
+  <text x="440.0" y="540.5" text-anchor="middle">N unresolved rows name exactly</text>
+  <text x="440.0" y="556.5" text-anchor="middle">these windows, no other row does</text>
+  <rect class="ax" x="592" y="520" width="256" height="48" rx="8"/>
+  <text x="720.0" y="540.5" text-anchor="middle">Rows identical: display and mode,</text>
+  <text x="720.0" y="556.5" text-anchor="middle">exact frame unless fullscreen</text>
+  <text class="small" x="32" y="592">Bound in window-number order. This says nothing about one window: the saved reference is not</text>
+  <text class="small" x="32" y="608">carried over, so the rows are relearned after the next restart of WindowHarbor.</text>
+  <text class="small" x="32" y="624">Any difference or gap leaves the group unbound.</text>
+  <path class="line" d="M440,640 L440,672" marker-end="url(#arrow)"/>
+  <text class="label" x="448" y="660">still unbound</text>
+  <rect class="ax" x="232" y="672" width="416" height="48" rx="8"/>
+  <text x="440.0" y="692.5" text-anchor="middle">Could a saved row still bind to it?</text>
+  <text x="440.0" y="708.5" text-anchor="middle">WindowMatcher.couldStillRebind</text>
+  <path class="line" d="M232,696 L232,744" marker-end="url(#arrow)"/>
+  <path class="line" d="M648,696 L648,744" marker-end="url(#arrow)"/>
+  <text class="label" x="224" y="724" text-anchor="end">yes</text>
+  <text class="label" x="656" y="724">no</text>
+  <rect class="stop" x="32" y="744" width="400" height="48" rx="8"/>
+  <text x="232.0" y="764.5" text-anchor="middle">Withheld from automatic learning</text>
+  <text x="232.0" y="780.5" text-anchor="middle">the saved row stays as it is</text>
+  <rect class="box" x="448" y="744" width="400" height="48" rx="8"/>
+  <text x="648.0" y="764.5" text-anchor="middle">Learned as a new row</text>
+  <text x="648.0" y="780.5" text-anchor="middle">by an ordinary admitted capture</text>
+  <text class="small" x="32" y="816">Lifetime: equal but ambiguous references; or no</text>
+  <text class="small" x="32" y="832">reference yet, same launch, saved number still listed.</text>
+  <text class="small" x="32" y="848">Identifier: the same id on exactly one saved row, and the</text>
+  <text class="small" x="32" y="864">known mode and frame do not already disagree with it.</text>
+  <text class="small" x="448" y="816">Nothing can bind it: the saved row is of a closed window,</text>
+  <text class="small" x="448" y="832">an earlier launch, or a legacy row without reference</text>
+  <text class="small" x="448" y="848">or meaningful identifier.</text>
+  <rect class="group" x="16" y="896" width="848" height="100" rx="8"/>
+  <text class="title" x="32" y="920">Never enough on their own: there is no fallback on any of these</text>
+  <rect class="stop" x="32" y="936" width="192" height="48" rx="8"/>
+  <text x="128.0" y="964.5" text-anchor="middle">Geometry alone</text>
+  <rect class="stop" x="240" y="936" width="192" height="48" rx="8"/>
+  <text x="336.0" y="964.5" text-anchor="middle">Order or recency</text>
+  <rect class="stop" x="448" y="936" width="192" height="48" rx="8"/>
+  <text x="544.0" y="956.5" text-anchor="middle">AXIdentifier without</text>
+  <text x="544.0" y="972.5" text-anchor="middle">mode and frame</text>
+  <rect class="stop" x="656" y="936" width="192" height="48" rx="8"/>
+  <text x="752.0" y="956.5" text-anchor="middle">One reference field,</text>
+  <text x="752.0" y="972.5" text-anchor="middle">e.g. a window number</text>
+  <rect class="ax" x="32" y="1016" width="20" height="14" rx="3"/>
+  <text class="label" x="60" y="1027.5">Engine queue</text>
+  <rect class="stop" x="172" y="1016" width="20" height="14" rx="3"/>
+  <text class="label" x="200" y="1027.5">Refused or withheld</text>
+  <rect class="box" x="361" y="1016" width="20" height="14" rx="3"/>
+  <text class="label" x="389" y="1027.5">Other</text>
+</svg>

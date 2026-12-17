@@ -1,0 +1,62 @@
+name: macOS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    name: Test and build (macOS 15)
+    runs-on: macos-15
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Record runner and toolchain
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun swift --version
+          git --version
+
+      - name: Run hook and Swift tests
+        run: ./scripts/test.sh
+
+      - name: Run release preparation checks
+        run: python3 -m unittest discover -s Tests/ReleaseTools -p 'test_*.py'
+
+      - name: Verify isolated Sparkle Debug packaging
+        run: ./scripts/check-sparkle.sh
+
+      - name: Build Sparkle Debug app and run read-only diagnostics
+        run: |
+          ./scripts/build-sparkle-debug-app.sh
+          ./dist/WindowHarbor-Beta.app/Contents/MacOS/WindowHarbor --diagnose
+
+      - name: Build and verify ad-hoc app
+        env:
+          SIGNING_IDENTITY: "-"
+        run: ./scripts/build-app.sh
+
+      # Development artifact only; signing/notarization for public release is separate.
+      - name: Upload ad-hoc build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: WindowHarbor-${{ runner.os }}-${{ runner.arch }}-adhoc
+          path: dist/WindowHarbor-macOS-*-development.zip
+          if-no-files-found: error
+          retention-days: 7

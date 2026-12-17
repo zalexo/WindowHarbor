@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 904 744" width="904" height="744">
+  <title>One experimental fullscreen relocation</title>
+  <desc>The steps of one experimental fullscreen relocation on the Engine queue, from the exit request to a verified result or quarantine, with every delayed step checking the operation ID and epoch.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+           font-size: 13px; fill: #1F2328; }
+    .title { font-size: 15px; font-weight: 600; }
+    .small { font-size: 12px; fill: #59636E; }
+    .label { font-size: 12px; fill: #59636E; }
+    .box   { fill: #F6F8FA; stroke: #8C959F; stroke-width: 1; }
+    .main  { fill: #DDF4FF; stroke: #0969DA; stroke-width: 1; }
+    .ax    { fill: #DAFBE1; stroke: #1A7F37; stroke-width: 1; }
+    .io    { fill: #FFF8C5; stroke: #9A6700; stroke-width: 1; }
+    .os    { fill: #FFFFFF; stroke: #8C959F; stroke-width: 1; stroke-dasharray: 4 3; }
+    .stop  { fill: #FFEBE9; stroke: #CF222E; stroke-width: 1; }
+    .group { fill: none; stroke: #D0D7DE; stroke-width: 1; }
+    .line  { fill: none; stroke: #59636E; stroke-width: 1.3; }
+    .dash  { fill: none; stroke: #59636E; stroke-width: 1.3; stroke-dasharray: 5 4; }
+    .head  { fill: #59636E; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #E6EDF3; }
+      .small, .label { fill: #9198A1; }
+      .box   { fill: #151B23; stroke: #3D444D; }
+      .main  { fill: #0C2D4B; stroke: #4493F8; }
+      .ax    { fill: #0F2E1B; stroke: #3FB950; }
+      .io    { fill: #2E2410; stroke: #D29922; }
+      .os    { fill: #0D1117; stroke: #3D444D; }
+      .stop  { fill: #3A1418; stroke: #F85149; }
+      .group { stroke: #3D444D; }
+      .line, .dash { stroke: #9198A1; }
+      .head  { fill: #9198A1; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+
+  <text class="title" x="40" y="24">One experimental fullscreen relocation, on the Engine queue</text>
+
+  <!-- gate and ownership band -->
+  <rect class="box" x="40" y="40" width="824" height="48" rx="8"/>
+  <text x="452" y="60" text-anchor="middle">Learning stays suspended while any operation is active; it resumes after the last one finishes.</text>
+  <text x="452" y="78" text-anchor="middle">Every delayed step first checks the operation ID and the epoch: a cancelled or older operation does nothing.</text>
+
+  <!-- steps -->
+  <rect class="ax" x="240" y="112" width="360" height="56" rx="8"/>
+  <text x="420" y="136" text-anchor="middle">1. Request exit: AXFullScreen=false</text>
+  <text class="small" x="420" y="154" text-anchor="middle">one request on the window</text>
+
+  <rect class="ax" x="240" y="200" width="360" height="56" rx="8"/>
+  <text x="420" y="224" text-anchor="middle">2. Poll for exit every 0.25 s</text>
+  <text class="small" x="420" y="242" text-anchor="middle">up to 10 attempts</text>
+
+  <rect class="ax" x="240" y="288" width="360" height="56" rx="8"/>
+  <text x="420" y="312" text-anchor="middle">3. Move to the target display's visibleFrame</text>
+  <text class="small" x="420" y="330" text-anchor="middle">up to 2 frame writes, each read back</text>
+
+  <rect class="ax" x="240" y="376" width="360" height="56" rx="8"/>
+  <text x="420" y="400" text-anchor="middle">4. Request re-entry: AXFullScreen=true</text>
+  <text class="small" x="420" y="418" text-anchor="middle">sent 0.3 s after the move</text>
+
+  <rect class="ax" x="240" y="464" width="360" height="56" rx="8"/>
+  <text x="420" y="488" text-anchor="middle">5. Read mode, minimized state and display</text>
+  <text class="small" x="420" y="506" text-anchor="middle">up to 4 readbacks, 1.2 s apart</text>
+
+  <!-- arrows between steps -->
+  <path class="dash" d="M420,168 L420,198" marker-end="url(#arrow)"/>
+  <text class="label" x="430" y="188">after 0.25 s</text>
+  <path class="line" d="M420,256 L420,286" marker-end="url(#arrow)"/>
+  <text class="label" x="430" y="276">exited</text>
+  <path class="dash" d="M420,344 L420,374" marker-end="url(#arrow)"/>
+  <text class="label" x="430" y="364">after 0.3 s</text>
+  <path class="dash" d="M420,432 L420,462" marker-end="url(#arrow)"/>
+  <text class="label" x="430" y="452">after 1.2 s</text>
+
+  <!-- left loops -->
+  <path class="dash" d="M240,236 L216,236 L216,214 L238,214" marker-end="url(#arrow)"/>
+  <text class="label" x="206" y="206" text-anchor="end">Still fullscreen: poll again.</text>
+  <text class="label" x="206" y="224" text-anchor="end">At attempt 5 press</text>
+  <text class="label" x="206" y="242" text-anchor="end">the fullscreen button.</text>
+
+  <path class="dash" d="M240,492 L216,492 L216,404 L238,404" marker-end="url(#arrow)"/>
+  <text class="label" x="206" y="428" text-anchor="end">Still windowed (readbacks 1 to 3):</text>
+  <text class="label" x="206" y="446" text-anchor="end">repeat the request, up to 3 times.</text>
+  <text class="label" x="206" y="464" text-anchor="end">The 4th readback only decides.</text>
+
+  <!-- failures -->
+  <rect class="stop" x="648" y="116" width="200" height="48" rx="8"/>
+  <text x="748" y="136" text-anchor="middle">Exit request refused</text>
+  <text class="small" x="748" y="154" text-anchor="middle">failedExitRequest</text>
+
+  <rect class="stop" x="648" y="204" width="200" height="48" rx="8"/>
+  <text x="748" y="224" text-anchor="middle">Exit timed out</text>
+  <text class="small" x="748" y="242" text-anchor="middle">failedExitTimeout</text>
+
+  <rect class="stop" x="648" y="292" width="200" height="48" rx="8"/>
+  <text x="748" y="312" text-anchor="middle">Move not reached</text>
+  <text class="small" x="748" y="330" text-anchor="middle">failedMove</text>
+
+  <rect class="stop" x="648" y="380" width="200" height="48" rx="8"/>
+  <text x="748" y="400" text-anchor="middle">Entry request refused</text>
+  <text class="small" x="748" y="418" text-anchor="middle">failedReentryRequest</text>
+
+  <rect class="stop" x="648" y="468" width="200" height="48" rx="8"/>
+  <text x="748" y="488" text-anchor="middle">Final state not accepted</text>
+  <text class="small" x="748" y="506" text-anchor="middle">failedFinalState</text>
+
+  <path class="line" d="M600,140 L646,140" marker-end="url(#arrow)"/>
+  <path class="line" d="M600,228 L646,228" marker-end="url(#arrow)"/>
+  <path class="line" d="M600,316 L646,316" marker-end="url(#arrow)"/>
+  <path class="line" d="M600,404 L646,404" marker-end="url(#arrow)"/>
+  <path class="line" d="M600,492 L646,492" marker-end="url(#arrow)"/>
+
+  <!-- collector to quarantine -->
+  <path class="line" d="M848,140 L872,140 L872,596 L850,596" marker-end="url(#arrow)"/>
+  <path class="line" d="M848,228 L872,228"/>
+  <path class="line" d="M848,316 L872,316"/>
+  <path class="line" d="M848,404 L872,404"/>
+  <path class="line" d="M848,492 L872,492"/>
+
+  <!-- outcomes -->
+  <path class="line" d="M420,520 L420,566" marker-end="url(#arrow)"/>
+  <text class="label" x="430" y="548">accepted</text>
+  <rect class="box" x="240" y="568" width="360" height="56" rx="8"/>
+  <text x="420" y="592" text-anchor="middle">Verified (verifiedFullscreen)</text>
+  <text class="small" x="420" y="610" text-anchor="middle">failure mark removed</text>
+
+  <rect class="stop" x="648" y="568" width="200" height="56" rx="8"/>
+  <text x="748" y="592" text-anchor="middle">Quarantine</text>
+  <text class="small" x="748" y="610" text-anchor="middle">stays protected, no retry</text>
+
+  <!-- note -->
+  <text class="small" x="40" y="664">Experimental. The window leaves fullscreen and enters it again, so it does not keep the same Space.</text>
+  <text class="small" x="40" y="682">Only mode, minimized state and display are verified, never the Space.</text>
+
+  <!-- legend -->
+  <rect class="ax" x="40" y="704" width="16" height="16" rx="4"/>
+  <text class="small" x="64" y="717">Engine queue (AX)</text>
+  <rect class="stop" x="200" y="704" width="16" height="16" rx="4"/>
+  <text class="small" x="224" y="717">Refusal or quarantine</text>
+  <rect class="box" x="384" y="704" width="16" height="16" rx="4"/>
+  <text class="small" x="408" y="717">Other</text>
+  <path class="dash" d="M488,712 L520,712"/>
+  <text class="small" x="528" y="717">Delayed or repeated</text>
+</svg>
