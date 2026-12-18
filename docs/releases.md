@@ -373,31 +373,28 @@ Intel releases are excluded because the maintainer cannot verify them. Revisit n
 Intel CI plus controlled runtime acceptance when hardware is available. macOS 14 is
 the declared minimum, not a tested whole-OS matrix.
 
-The ordinary release has no updater; the opt-in Debug Beta embeds Sparkle for
-manual checks and the explicit download/install/relaunch flow. Current implementation
-and acceptance boundaries are recorded in the maintainer's private plan and
-verification log. That plan covers prerequisites, framework packaging (including safe
-internal symlinks), shutdown/profile-drain coordination, key/signing setup, feed
-publication, beta policy, bootstrap installation and A/B tests. The maintainer selected public GitHub prerelease
-assets and the permanent feed URL
-`https://www.mind-tech.info/wh/updates/arm64/appcast.xml`. The feed source belongs in
-`site/publish/wh/updates/arm64/appcast.xml` within the separate `zalexo/site` checkout;
-its existing deployment publishes `publish/` through `zalexo/online`. On 14 November
-2026 the maintainer authorized publishing an empty feed (site commit `9aacd98`);
-both deployment stages succeeded and HTTPS returned 200, application/xml, matching
-the committed XML with no release items. Automated feed transfer, release entries
-and real WindowHarbor A → B acceptance remain separate steps. Developer
-ID/notarization stay deferred.
-[Sparkle setup](https://sparkle-project.org/documentation/),
-[publishing signed updates](https://sparkle-project.org/documentation/publishing/).
-The ordinary release does not check for updates. The opt-in Debug Beta starts a
-check only on an explicit menu command, offers native Sparkle download/install, and
-coordinates asynchronous termination before relaunch. No background checks, silent
-installation or telemetry are enabled. The maintainer keeps actual results in the verification log.
-The selected first implementation is manual update from the app menu:
-check only after a click, then an explicit install/relaunch flow. Background checks,
-automatic downloads/installation and permission prompts for enabling them are excluded
-from this first stage.
+The ordinary release has no updater; the opt-in Debug Beta embeds Sparkle for manual
+checks and the explicit download/install/relaunch flow. Current implementation and
+acceptance boundaries are recorded in the maintainer's private plan and verification
+log. That plan covers prerequisites, framework packaging (including safe internal
+symlinks), shutdown/profile-drain coordination, key/signing setup, feed publication,
+beta policy, bootstrap installation and A/B tests.
+
+Updates will be GitHub prerelease assets, listed in the feed at its permanent address
+`https://www.mind-tech.info/wh/updates/arm64/appcast.xml`. The feed has no release
+entries yet, and its file lives in the website's own repository, not here. Automated
+feed transfer and a real update from one WindowHarbor version to the next are still
+ahead. Developer ID and notarization stay deferred. [Sparkle
+setup](https://sparkle-project.org/documentation/), [publishing signed
+updates](https://sparkle-project.org/documentation/publishing/).
+
+The opt-in Debug Beta starts a check only on an explicit menu command, offers native
+Sparkle download/install, and coordinates asynchronous termination before relaunch. No
+background checks, silent installation or telemetry are enabled. The maintainer keeps
+actual results in the verification log. The selected first implementation is manual
+update from the app menu: check only after a click, then an explicit install/relaunch
+flow. Background checks, automatic downloads/installation and permission prompts for
+enabling them are excluded from this first stage.
 
 The first build-only slice now pins Sparkle 2.10.1 for an isolated Debug loading probe.
 Run `scripts/check-sparkle.sh` to verify embedded framework signatures, symlinks and a

@@ -30,4 +30,6 @@ Source is published to the public repository only with `scripts/publish.sh`; fol
 Publish only when the maintainer asks, run `--dry-run` first, and never push to the
 public remote by other means. Never write the private source repository's name in a
 tracked file. Change `.publish-exclude` only by the maintainer's decision. Write new
-documentation in English: simple, beautiful and calm.
+documentation in English: simple, beautiful and calm. Use sentence case for
+headings and titles (capitalize only the first word and proper nouns, never
+Title Case).
